@@ -497,7 +497,7 @@ Page {
         signal triggered()
 
         height: 30
-        width: (triggerRow.width - triggerRow.spacing * 4) / 5
+        width: (triggerRow.width - triggerRow.spacing * 5) / 6
         radius: 8
         color: pillMouse.pressed ? Theme.fillPressed
           : pill.active ? Qt.rgba(pill.activeColor.r, pill.activeColor.g, pill.activeColor.b, 0.22)
@@ -593,6 +593,17 @@ Page {
         onTriggered: {
           island.collapse()
           Quickshell.execDetached(["omarchy-capture-screenshot"])
+        }
+      }
+
+      TriggerPill {
+        iconName: "reminder"
+        label: island.reminderCount > 0 ? ("Rem (" + island.reminderCount + ")") : "Remind"
+        active: island.reminderCount > 0
+        activeColor: Theme.focusRing
+        onTriggered: {
+          island.collapse()
+          Quickshell.execDetached(island.reminderCount > 0 ? ["omarchy-reminder", "show"] : ["omarchy-reminder", "-i"])
         }
       }
     }

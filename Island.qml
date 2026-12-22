@@ -986,17 +986,19 @@ Item {
 
   property bool stayAwakeOn: false
   property bool nightlightOn: false
+  property int reminderCount: 0
   property bool _triggersInitialized: false
 
   Process {
     id: triggerWatchProc
-    command: ["sh", "-c", "printf '%s|%s\n' \"$(test -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" && echo 1 || echo 0)\" \"$(omarchy-toggle-nightlight --status 2>/dev/null | grep -q '\"enabled\":true' && echo 1 || echo 0)\""]
+    command: ["sh", "-c", "printf '%s|%s|%s\n' \"$(test -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" && echo 1 || echo 0)\" \"$(omarchy-toggle-nightlight --status 2>/dev/null | grep -q '\"enabled\":true' && echo 1 || echo 0)\" \"$(omarchy-reminder show --json 2>/dev/null | sed -n 's/.*\"count\":\\([0-9]*\\).*/\\1/p' | head -n1)\""]
     stdout: StdioCollector {
       onStreamFinished: {
         var parts = text.trim().split("|")
         if (parts.length < 2) return
         var awake = parts[0] === "1"
         var night = parts[1] === "1"
+        var rem = parts.length >= 3 ? (parseInt(parts[2], 10) || 0) : 0
         if (island._triggersInitialized) {
           if (awake !== island.stayAwakeOn) {
             island.stayAwakeOn = awake
@@ -1006,9 +1008,14 @@ Item {
             island.nightlightOn = night
             island.peek("moon", night ? "Night Light enabled" : "Night Light disabled", "", night ? Theme.orange : Theme.fg, 2200)
           }
+          if (rem > island.reminderCount) {
+            island.peek("reminder", "Reminder active", rem + " pending", Theme.focusRing, 2400)
+          }
+          island.reminderCount = rem
         } else {
           island.stayAwakeOn = awake
           island.nightlightOn = night
+          island.reminderCount = rem
           island._triggersInitialized = true
         }
       }
@@ -1641,7 +1648,7 @@ esac`]
   readonly property int hoverGrowW: mode === "compact" && hovered && !halvesOn ? 12 : 0
   readonly property int hoverGrowH: mode === "compact" && hovered && !halvesOn ? 2 : 0
 
-  readonly property int _idleIndicatorPad: (stayAwakeOn ? 20 : 0) + (dndOn ? 20 : 0) + (nightlightOn ? 20 : 0)
+  readonly property int _idleIndicatorPad: (stayAwakeOn ? 20 : 0) + (dndOn ? 20 : 0) + (nightlightOn ? 20 : 0) + (reminderCount > 0 ? 20 : 0)
   readonly property int idleW: (cfg("idleClock") ? Math.max(130, Math.ceil(clockMetrics.advanceWidth) + 44) : 130) + _idleIndicatorPad
   readonly property int liveW: {
     if (splitIsland) return 352

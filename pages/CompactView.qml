@@ -63,6 +63,13 @@ Page {
         size: 13
         color: Theme.orange
       }
+      Icon {
+        visible: island.reminderCount > 0
+        anchors.verticalCenter: parent.verticalCenter
+        name: "reminder"
+        size: 13
+        color: Theme.focusRing
+      }
     }
   }
 
