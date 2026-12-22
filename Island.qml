@@ -92,7 +92,7 @@ Item {
     priority: ["agent", "recording", "timer", "music"],
     compactHeight: "auto",
     topOffset: "auto",
-    expandedWidth: 500,
+    expandedWidth: 550,
     appearance: "auto",     // auto (Omarchy theme) | dark | light
     color: "auto",          // "auto" follows Omarchy theme background, or #rrggbb
     lightColor: "auto",     // "auto" follows Omarchy theme background, or #rrggbb
@@ -962,6 +962,7 @@ Item {
   // ---- peek & notifications
   property bool dndOn: false
   property var notifHistory: []
+  property var _notifRefs: ({})
   property int unreadNotifs: 0
   property int _notifSeq: 0
 
@@ -981,45 +982,122 @@ Item {
   }
 
   function clearNotifications() {
+    for (var k in _notifRefs) {
+      try { if (_notifRefs[k]) _notifRefs[k].tracked = false } catch (e) {}
+    }
+    _notifRefs = ({})
     notifHistory = []
     unreadNotifs = 0
   }
 
   function removeNotification(id) {
+    var ref = _notifRefs[id]
+    if (ref) {
+      try { ref.tracked = false } catch (e) {}
+      var nextRefs = Object.assign({}, _notifRefs)
+      delete nextRefs[id]
+      _notifRefs = nextRefs
+    }
     notifHistory = notifHistory.filter(function(item) { return item.id !== id })
+  }
+
+  function invokeNotifAction(id, identifier) {
+    var ref = _notifRefs[id]
+    if (!ref || !ref.actions) return false
+    for (var i = 0; i < ref.actions.length; i++) {
+      var a = ref.actions[i]
+      if (String(a.identifier) === identifier) {
+        try { a.invoke(); return true } catch (e) { return false }
+      }
+    }
+    return false
+  }
+
+  function openNotification(id) {
+    var entry = null
+    for (var i = 0; i < notifHistory.length; i++) {
+      if (notifHistory[i].id === id) { entry = notifHistory[i]; break }
+    }
+    if (invokeNotifAction(id, "default")) {
+      collapse()
+      return
+    }
+    var ref = _notifRefs[id]
+    if (ref && ref.actions && ref.actions.length > 0) {
+      try { ref.actions[0].invoke(); collapse(); return } catch (e) {}
+    }
+    if (entry && entry.imagePath) {
+      Quickshell.execDetached(["xdg-open", entry.imagePath])
+      collapse()
+      return
+    }
+    var targetApp = entry ? (entry.desktopEntry || entry.appName || "") : ""
+    if (targetApp) {
+      var safe = targetApp.replace(/[^a-zA-Z0-9._-]/g, "")
+      if (safe) {
+        Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "class:(?i)" + safe])
+        collapse()
+      }
+    }
   }
 
   NotificationServer {
     id: notificationServer
     keepOnReload: false
     imageSupported: true
-    actionsSupported: false
-    bodyMarkupSupported: false
+    actionsSupported: true
+    bodyMarkupSupported: true
     bodyHyperlinksSupported: false
     persistenceSupported: false
 
     onNotification: function(notification) {
       if (!notification) return
+      notification.tracked = true
       var title = String(notification.summary || notification.appName || "Notification")
       var body = String(notification.body || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
       var critical = notification.urgency === NotificationUrgency.Critical
       var icon = island.resolveNotifIcon(notification)
       var iconUrl = icon.indexOf("app:") === 0 ? icon.substring(4) : ""
+      var rawImg = String(notification.image || "")
+      var imagePath = rawImg.indexOf("/") === 0 ? rawImg : (rawImg.indexOf("file://") === 0 ? rawImg.substring(7) : "")
+      var actionList = []
+      var acts = notification.actions || []
+      for (var i = 0; i < acts.length; i++) {
+        var act = acts[i]
+        var aid = String(act.identifier || "")
+        var atxt = String(act.text || "")
+        if (aid !== "default" && atxt !== "") actionList.push({ identifier: aid, text: atxt })
+      }
       var now = new Date()
       var hh = ("0" + now.getHours()).slice(-2)
       var mm = ("0" + now.getMinutes()).slice(-2)
       island._notifSeq++
+      var id = island._notifSeq
+      var nextRefs = Object.assign({}, island._notifRefs)
+      nextRefs[id] = notification
+      island._notifRefs = nextRefs
+
       var entry = {
-        id: island._notifSeq,
-        appName: String(notification.appName || ""),
+        id: id,
+        appName: String(notification.appName || "System"),
+        desktopEntry: String(notification.desktopEntry || ""),
         summary: title,
         body: body,
         iconUrl: iconUrl,
+        imagePath: imagePath,
+        actions: actionList,
         timeStr: hh + ":" + mm,
         critical: critical
       }
       var next = [entry].concat(island.notifHistory)
-      if (next.length > 40) next = next.slice(0, 40)
+      if (next.length > 40) {
+        var dropped = next.slice(40)
+        next = next.slice(0, 40)
+        for (var d = 0; d < dropped.length; d++) {
+          var dr = island._notifRefs[dropped[d].id]
+          if (dr) { try { dr.tracked = false } catch (e) {} }
+        }
+      }
       island.notifHistory = next
       if (!(island.mode === "expanded" && island.page === "notif")) island.unreadNotifs++
 

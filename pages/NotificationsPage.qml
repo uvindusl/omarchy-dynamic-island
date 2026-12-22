@@ -6,6 +6,20 @@ Page {
 
   property var island
   readonly property var items: island.notifHistory || []
+  readonly property var groups: {
+    var map = {}
+    var order = []
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i]
+      var app = String(item.appName || "System")
+      if (!map[app]) {
+        map[app] = { appName: app, iconUrl: item.iconUrl || "", entries: [] }
+        order.push(map[app])
+      }
+      map[app].entries.push(item)
+    }
+    return order
+  }
   implicitHeight: Math.max(130, col.implicitHeight + 8)
 
   onShownChanged: if (shown && island) island.unreadNotifs = 0
@@ -31,7 +45,7 @@ Page {
       IslandButton {
         id: clearBtn
         visible: view.items.length > 0
-        text: "Clear"
+        text: "Clear All"
         size: 26
         onClicked: view.island.clearNotifications()
       }
@@ -60,115 +74,181 @@ Page {
       }
     }
 
-    ListView {
-      id: list
+    Flickable {
+      id: scroll
       visible: view.items.length > 0
       width: parent.width
-      height: Math.min(260, contentHeight)
+      height: Math.min(280, groupsCol.implicitHeight)
+      contentWidth: width
+      contentHeight: groupsCol.implicitHeight
       clip: true
-      spacing: 6
-      model: view.items
+      boundsBehavior: Flickable.StopAtBounds
 
-      delegate: Rectangle {
-        id: rowCard
-        required property var modelData
-        width: list.width
-        height: rowCol.implicitHeight + 14
-        radius: 8
-        color: rowHover.containsMouse ? Theme.fill : Qt.rgba(Theme.inkColor.r, Theme.inkColor.g, Theme.inkColor.b, 0.05)
-        border.width: 1
-        border.color: modelData.critical ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45) : Theme.ink(0.10)
-        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+      Column {
+        id: groupsCol
+        width: scroll.width
+        spacing: 10
 
-        MouseArea {
-          id: rowHover
-          anchors.fill: parent
-          hoverEnabled: true
-          acceptedButtons: Qt.NoButton
-        }
+        Repeater {
+          model: view.groups
+          delegate: Column {
+            id: groupCol
+            required property var modelData
+            width: groupsCol.width
+            spacing: 4
 
-        Row {
-          anchors.fill: parent
-          anchors.margins: 8
-          spacing: 10
-
-          Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 30
-            height: 30
-            radius: 8
-            color: modelData.critical
-              ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-              : Qt.rgba(Theme.inkColor.r, Theme.inkColor.g, Theme.inkColor.b, 0.08)
-
-            Icon {
-              anchors.centerIn: parent
-              size: 18
-              name: modelData.iconUrl ? "" : "bell"
-              source: modelData.iconUrl || ""
-              color: modelData.critical ? Theme.red : Theme.fg
-            }
-          }
-
-          Column {
-            id: rowCol
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 30 - 24 - 20
-            spacing: 2
-
+            // Group header: app icon + app name + count
             Row {
               width: parent.width
               spacing: 6
-              Label {
-                width: parent.width - timeLbl.width - 6
-                text: modelData.summary || modelData.appName || "Notification"
-                font.pixelSize: 12
-                strong: true
-                color: modelData.critical ? Theme.red : Theme.fg
-                elide: Text.ElideRight
+              Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                size: 13
+                name: groupCol.modelData.iconUrl ? "" : "bell"
+                source: groupCol.modelData.iconUrl || ""
+                color: Theme.secondary
               }
               Label {
-                id: timeLbl
-                text: modelData.timeStr || ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: groupCol.modelData.appName
+                font.pixelSize: 11
+                strong: true
+                color: Theme.secondary
+              }
+              Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "(" + groupCol.modelData.entries.length + ")"
                 font.pixelSize: 10
                 color: Theme.tertiary
-                tabular: true
               }
             }
 
-            Label {
-              width: parent.width
-              visible: text !== ""
-              text: modelData.body || ""
-              font.pixelSize: 11
-              color: Theme.secondary
-              wrapMode: Text.WordWrap
-              maximumLineCount: 2
-              elide: Text.ElideRight
-            }
-          }
+            Repeater {
+              model: groupCol.modelData.entries
+              delegate: Rectangle {
+                id: rowCard
+                required property var modelData
+                width: groupCol.width
+                height: rowCol.implicitHeight + 14
+                radius: 8
+                color: rowMouse.pressed ? Theme.fillPressed
+                  : rowMouse.containsMouse ? Theme.fill
+                  : Qt.rgba(Theme.inkColor.r, Theme.inkColor.g, Theme.inkColor.b, 0.05)
+                border.width: 1
+                border.color: modelData.critical ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45) : Theme.ink(0.10)
+                Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
 
-          Item {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 24
-            height: 24
-            Rectangle {
-              anchors.fill: parent
-              radius: 12
-              color: dismissMouse.containsMouse ? Theme.fillHover : "transparent"
-            }
-            Icon {
-              anchors.centerIn: parent
-              name: "x"
-              size: 12
-              color: dismissMouse.containsMouse ? Theme.fg : Theme.tertiary
-            }
-            MouseArea {
-              id: dismissMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: view.island.removeNotification(rowCard.modelData.id)
+                MouseArea {
+                  id: rowMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: view.island.openNotification(rowCard.modelData.id)
+                }
+
+                Row {
+                  anchors.fill: parent
+                  anchors.margins: 8
+                  spacing: 10
+
+                  Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    radius: 7
+                    color: modelData.critical
+                      ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
+                      : Qt.rgba(Theme.inkColor.r, Theme.inkColor.g, Theme.inkColor.b, 0.08)
+
+                    Icon {
+                      anchors.centerIn: parent
+                      size: 16
+                      name: modelData.iconUrl ? "" : "bell"
+                      source: modelData.iconUrl || ""
+                      color: modelData.critical ? Theme.red : Theme.fg
+                    }
+                  }
+
+                  Column {
+                    id: rowCol
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 28 - 24 - 20
+                    spacing: 3
+
+                    Row {
+                      width: parent.width
+                      spacing: 6
+                      Label {
+                        width: parent.width - timeLbl.width - 6
+                        text: modelData.summary || "Notification"
+                        font.pixelSize: 12
+                        strong: true
+                        color: modelData.critical ? Theme.red : Theme.fg
+                        elide: Text.ElideRight
+                      }
+                      Label {
+                        id: timeLbl
+                        text: modelData.timeStr || ""
+                        font.pixelSize: 10
+                        color: Theme.tertiary
+                        tabular: true
+                      }
+                    }
+
+                    Label {
+                      width: parent.width
+                      visible: text !== ""
+                      text: modelData.body || ""
+                      font.pixelSize: 11
+                      color: Theme.secondary
+                      wrapMode: Text.WordWrap
+                      maximumLineCount: 2
+                      elide: Text.ElideRight
+                    }
+
+                    Row {
+                      visible: modelData.actions && modelData.actions.length > 0
+                      spacing: 6
+                      Repeater {
+                        model: rowCard.modelData.actions || []
+                        delegate: IslandButton {
+                          required property var modelData
+                          text: modelData.text
+                          size: 22
+                          onClicked: {
+                            view.island.invokeNotifAction(rowCard.modelData.id, modelData.identifier)
+                            view.island.collapse()
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 24
+                    height: 24
+                    Rectangle {
+                      anchors.fill: parent
+                      radius: 12
+                      color: dismissMouse.containsMouse ? Theme.fillHover : "transparent"
+                    }
+                    Icon {
+                      anchors.centerIn: parent
+                      name: "x"
+                      size: 12
+                      color: dismissMouse.containsMouse ? Theme.fg : Theme.tertiary
+                    }
+                    MouseArea {
+                      id: dismissMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: view.island.removeNotification(rowCard.modelData.id)
+                    }
+                  }
+                }
+              }
             }
           }
         }
