@@ -16,6 +16,25 @@ Page {
   readonly property string agentId: island.pageAgent
   // No agent at work and none picked: an overview of every agent instead.
   readonly property bool overview: agentId === ""
+  property bool showAvailableAgents: false
+  onShownChanged: if (!shown) showAvailableAgents = false
+
+  readonly property var visibleOverviewAgents: {
+    var all = island.usageAgents || []
+    if (showAvailableAgents) return all
+    return all.filter(function(id) {
+      return agents.installed[id] === true || agents.sessionList.some(function(x) { return x.agent === id })
+    })
+  }
+  readonly property int unconnectedCount: {
+    var all = island.usageAgents || []
+    var n = 0
+    for (var i = 0; i < all.length; i++) {
+      var id = all[i]
+      if (agents.installed[id] !== true && !agents.sessionList.some(function(x) { return x.agent === id })) n++
+    }
+    return n
+  }
 
   // ---- refresh: look for open agent sessions now (bin/dynamic-island-scan)
   property string scanNote: ""
@@ -157,14 +176,24 @@ Page {
         Label { anchors.verticalCenter: parent.verticalCenter; text: "AI"; font.pixelSize: 16; strong: true }
         Label {
           anchors.verticalCenter: parent.verticalCenter
-          text: I18n.count(island.usageAgents.length, "agent")
+          text: I18n.count(page.visibleOverviewAgents.length, "agent")
           font.pixelSize: 13
           color: Theme.tertiary
         }
       }
-      RefreshButton {
+      Row {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
+        spacing: 6
+        IslandButton {
+          visible: page.unconnectedCount > 0 || page.showAvailableAgents
+          size: 30
+          icon: page.showAvailableAgents ? "x" : "plus"
+          iconSize: 15
+          accessibleName: page.showAvailableAgents ? "Hide unconnected agents" : "Connect agent"
+          onClicked: page.showAvailableAgents = !page.showAvailableAgents
+        }
+        RefreshButton { }
       }
     }
     Column {
@@ -174,7 +203,7 @@ Page {
       width: parent.width
       spacing: 8
       Repeater {
-        model: island.usageAgents
+        model: page.visibleOverviewAgents
         delegate: Rectangle {
           id: agentCard
           required property string modelData
