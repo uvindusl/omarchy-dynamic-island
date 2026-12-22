@@ -256,14 +256,17 @@ Page {
           NumberAnimation { to: 1; duration: 600; easing.type: Easing.InOutSine }
         }
       }
-      Icon {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: view.session !== null
-        source: view.session ? island.logoFor(view.session.agent) : ""
-        name: source ? "" : "sparkles"
-        size: 14
-        color: view.agentProfile.color
-        opacity: 0.9
+      Repeater {
+        model: island.workingAgents.length > 0 ? island.workingAgents : (view.session ? [view.session.agent] : [])
+        delegate: Icon {
+          required property string modelData
+          anchors.verticalCenter: parent.verticalCenter
+          source: island.logoFor(modelData)
+          name: source ? "" : "sparkles"
+          size: 14
+          color: island.profile(modelData).color
+          opacity: 0.9
+        }
       }
       ShimmerText {
         anchors.verticalCenter: parent.verticalCenter

@@ -233,7 +233,7 @@ Item {
     return runningAgents.filter(id => agents.pending.some(r => r.agent === id)
       || agents.sessionList.some(x => x.agent === id && (agents.isBusy(x) || agents.needsYou(x))))
   }
-  readonly property bool splitIsland: workingAgents.length >= 2 && primary === "agent"
+  readonly property bool splitIsland: false
   // Which agent sits on which half. An agent keeps its side for as long as
   // it works; a newcomer takes the free side. Never more than two.
   property var splitOrder: []
