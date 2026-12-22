@@ -154,13 +154,14 @@ Page {
       width: parent.width
       height: leftCol.height
 
-      // The clock, and the date right under it.
+      // The clock, and the date right under it, centered.
       Column {
         id: leftCol
+        anchors.horizontalCenter: parent.horizontalCenter
         spacing: 2
         Row {
           id: clockRow
-          x: 2
+          anchors.horizontalCenter: parent.horizontalCenter
           readonly property bool twelve: /h/.test(String(island.cfg("clockFormat"))) && !/H/.test(String(island.cfg("clockFormat")))
           readonly property string text: Qt.locale(island.localeName).toString(new Date(island.nowMs), twelve ? "h.mm" : "HH.mm")
           Repeater {
@@ -176,12 +177,12 @@ Page {
         }
         Item {
           id: dateLine
-          width: glance.width - editButton.width - 12
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: dateText.implicitWidth + 12
           height: 24
           Text {
             id: dateText
-            x: 6
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.centerIn: parent
             readonly property string raw: Qt.locale(island.localeName).toString(new Date(island.nowMs), I18n.t("dddd, d MMMM"))
             // Turkish capitals keep their dots (i → İ).
             text: (I18n.lang === "tr" ? raw.split("i").join("İ") : raw).toUpperCase()
@@ -197,6 +198,7 @@ Page {
       }
       Column {
         id: side
+        visible: false
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: 0
