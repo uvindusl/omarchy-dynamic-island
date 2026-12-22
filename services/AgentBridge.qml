@@ -884,14 +884,14 @@ Item {
   // bin/dynamic-island-transcript. Claude Code and Codex only, the two that
   // hand their hooks a transcript path. It is read only while someone looks
   // at it (`previewId` is set by the agent page while it is open).
-  readonly property var previewAgents: ["claude", "codex", "antigravity"]
+  readonly property var previewAgents: ["claude", "codex", "antigravity", "opencode"]
   property string previewId: ""
   property var previewItems: []
   property string previewOf: ""        // session the items belong to
   property int previewCount: 40        // transcript items to fetch (scrollback)
   property int previewLines: 2         // output lines shown per tool result
 
-  function canPreview(s) { return !!s && !!s.transcript && previewAgents.indexOf(s.agent) !== -1 }
+  function canPreview(s) { return !!s && previewAgents.indexOf(s.agent) !== -1 && (!!s.transcript || s.agent === "opencode") }
 
   onPreviewIdChanged: {
     if (previewOf !== previewId) previewItems = []
@@ -923,8 +923,9 @@ Item {
     onTriggered: {
       var s = bridge.sessions[bridge.previewId]
       if (!bridge.canPreview(s) || previewProbe.running) return
+      var target = s.agent === "opencode" ? (s.id.indexOf("ses_") === 0 ? s.id : (s.cwd || s.id)) : s.transcript
       previewProbe.forId = s.id
-      previewProbe.command = [bridge.pluginDir + "/bin/dynamic-island-transcript", s.agent, s.transcript, String(bridge.previewCount), String(bridge.previewLines)]
+      previewProbe.command = [bridge.pluginDir + "/bin/dynamic-island-transcript", s.agent, target, String(bridge.previewCount), String(bridge.previewLines)]
       previewProbe.running = true
     }
   }

@@ -13,6 +13,7 @@ Only the file's tail is read, so it stays cheap on long sessions.
 import json
 import os
 import re
+import sqlite3
 import sys
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|[\x00-\x08\x0b-\x1f]")
@@ -267,6 +268,146 @@ def antigravity(entries):
     return flatten(items)
 
 
+OPENCODE_LABELS = {
+    "bash": "Bash", "shell": "Bash", "write": "Write", "edit": "Edit",
+    "read": "Read", "glob": "Find", "grep": "Search", "webfetch": "Fetch",
+    "task": "Task", "todowrite": "Todo",
+}
+
+
+def opencode(target, count):
+    db_path = os.path.expanduser("~/.local/share/opencode/opencode.db")
+    if not os.path.exists(db_path):
+        return []
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        sid = None
+        if target.startswith("ses_"):
+            sid = target
+        else:
+            for tbl in ("session_v2", "session"):
+                if target:
+                    row = conn.execute(
+                        f"SELECT id FROM {tbl} WHERE directory = ? ORDER BY time_updated DESC LIMIT 1",
+                        (target,),
+                    ).fetchone()
+                    if row:
+                        sid = row[0]
+                        break
+                row = conn.execute(f"SELECT id FROM {tbl} ORDER BY time_updated DESC LIMIT 1").fetchone()
+                if row:
+                    sid = row[0]
+                    break
+        if not sid:
+            return []
+
+        items = []
+        v2_msgs = conn.execute(
+            "SELECT id, type, data FROM session_message WHERE session_id = ? ORDER BY seq ASC",
+            (sid,),
+        ).fetchall()
+        if v2_msgs:
+            parts_by_msg = {}
+            for mid, ptype, pdata in conn.execute(
+                "SELECT message_id, type, data FROM session_part WHERE session_id = ? ORDER BY time_created ASC, ordinal ASC",
+                (sid,),
+            ):
+                parts_by_msg.setdefault(mid, []).append((ptype, pdata))
+
+            for mid, mtype, mdata in v2_msgs[-max(count * 2, 40):]:
+                try:
+                    md = json.loads(mdata)
+                except ValueError:
+                    continue
+                if mtype == "user":
+                    txt = str(md.get("text") or "").strip()
+                    if txt:
+                        items.append({"k": "prompt", "t": one_line(txt)})
+                elif mtype == "assistant":
+                    for ptype, pdata in parts_by_msg.get(mid, []):
+                        try:
+                            pd = json.loads(pdata)
+                        except ValueError:
+                            continue
+                        if ptype == "text":
+                            txt = str(pd.get("text") or "")
+                            if txt.strip():
+                                items.append({"k": "text", "t": first_lines(txt, None if RESULT_LINES <= 0 else max(2, RESULT_LINES), 220)})
+                        elif ptype == "tool":
+                            raw_name = str(pd.get("name") or pd.get("tool") or "tool")
+                            state = pd.get("state") or {}
+                            tool = {
+                                "k": "tool",
+                                "t": OPENCODE_LABELS.get(raw_name.lower(), raw_name),
+                                "d": tool_args(state.get("input")),
+                            }
+                            status = state.get("status")
+                            if status in ("completed", "error"):
+                                out = text_of(state.get("content")) or str(state.get("output") or state.get("error") or "")
+                                tool["res"] = {
+                                    "k": "result",
+                                    "t": first_lines(out) or "(no output)",
+                                    "err": status == "error",
+                                }
+                            items.append(tool)
+            return flatten(items)
+
+        # Fallback to v1 tables (`message` + `part`)
+        v1_msgs = conn.execute(
+            "SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created ASC",
+            (sid,),
+        ).fetchall()
+        parts_by_msg = {}
+        for mid, pdata in conn.execute(
+            "SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created ASC",
+            (sid,),
+        ):
+            parts_by_msg.setdefault(mid, []).append(pdata)
+        for mid, mdata in v1_msgs[-max(count * 2, 40):]:
+            try:
+                md = json.loads(mdata)
+            except ValueError:
+                continue
+            role = md.get("role")
+            if role == "user":
+                for pdata in parts_by_msg.get(mid, []):
+                    try:
+                        pd = json.loads(pdata)
+                    except ValueError:
+                        continue
+                    if pd.get("type") == "text" and str(pd.get("text") or "").strip():
+                        items.append({"k": "prompt", "t": one_line(pd.get("text"))})
+            elif role == "assistant":
+                for pdata in parts_by_msg.get(mid, []):
+                    try:
+                        pd = json.loads(pdata)
+                    except ValueError:
+                        continue
+                    pt = pd.get("type")
+                    if pt == "text" and str(pd.get("text") or "").strip():
+                        items.append({"k": "text", "t": first_lines(pd.get("text"), None if RESULT_LINES <= 0 else max(2, RESULT_LINES), 220)})
+                    elif pt == "tool":
+                        raw_name = str(pd.get("tool") or pd.get("name") or "tool")
+                        state = pd.get("state") or {}
+                        tool = {
+                            "k": "tool",
+                            "t": OPENCODE_LABELS.get(raw_name.lower(), raw_name),
+                            "d": tool_args(state.get("input")),
+                        }
+                        status = state.get("status")
+                        if status in ("completed", "error"):
+                            out = text_of(state.get("content")) or str(state.get("output") or state.get("error") or "")
+                            tool["res"] = {
+                                "k": "result",
+                                "t": first_lines(out) or "(no output)",
+                                "err": status == "error",
+                            }
+                        items.append(tool)
+        return flatten(items)
+    finally:
+        conn.close()
+
+
 def main():
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
@@ -274,6 +415,16 @@ def main():
     count = int(sys.argv[3]) if len(sys.argv) > 3 else 10
     global RESULT_LINES
     RESULT_LINES = max(0, int(sys.argv[4])) if len(sys.argv) > 4 else 2   # 0: all
+    if agent == "opencode":
+        items = opencode(path, count)[-count:]
+        out = json.dumps(items, ensure_ascii=False)
+        while len(out) > MAX_OUTPUT and len(items) > 1:
+            items = items[max(1, len(items) // 8):]
+            out = json.dumps(items, ensure_ascii=False)
+        if len(out) > MAX_OUTPUT:
+            out = "[]"
+        print(out)
+        return
     parse = codex if agent == "codex" else antigravity if agent == "antigravity" else claude
     # Step back from the end until there is enough to show: a pasted image
     # or a long tool output can make a single entry megabytes long.
