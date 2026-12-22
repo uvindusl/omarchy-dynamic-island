@@ -104,6 +104,7 @@ Item {
     hideOnFullscreen: true,
     miniIslands: true,      // a small island on every other screen (time, music, timer, notifications)
     hidden: false,          // put away by the eye button / hide IPC; a faint handle brings it back
+    dnd: false,             // silence non-critical notifications
     glass: true,            // Liquid Glass: translucent, blurred, light on the edges, liquid merges
     glassOpacity: 0.36,     // how dark the glass is (0..1)
     ambient: true,          // artwork-colored glow around the island while music plays
@@ -960,7 +961,8 @@ Item {
   }
 
   // ---- peek & notifications
-  property bool dndOn: false
+  readonly property bool dndOn: cfg("dnd") === true
+  function setDnd(on) { setConfig("dnd", !!on) }
   property var notifHistory: []
   property var _notifRefs: ({})
   property int unreadNotifs: 0
@@ -1713,6 +1715,20 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
 
   // ================================================================ IPC
 
+  IpcHandler {
+    target: "notifications"
+    function toggleDnd(): string {
+      island.setDnd(!island.dndOn)
+      return island.dndOn ? "true" : "false"
+    }
+    function getDnd(): string {
+      return island.dndOn ? "true" : "false"
+    }
+    function setDnd(value: string): string {
+      island.setDnd(value === "true" || value === "1")
+      return island.dndOn ? "true" : "false"
+    }
+  }
   IpcHandler {
     target: "dynamicisland"
     function toggle(): string { island.toggle(); return "ok" }

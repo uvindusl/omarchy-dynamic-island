@@ -573,7 +573,7 @@ Page {
         label: "DND"
         active: island.dndOn
         activeColor: Theme.focusRing
-        onTriggered: island.dndOn = !island.dndOn
+        onTriggered: island.setDnd(!island.dndOn)
       }
 
       TriggerPill {
