@@ -156,6 +156,7 @@ Page {
           if (step === 0) return
           record.scratch += step > 0 ? -14 : 14
           if (music.canSeek) page.seekTo((music.position + (step > 0 ? -5 : 5)) / music.length)
+          else if (music.canSeekRelative) music.seekBy(step > 0 ? -5 : 5)
         }
       }
       TapHandler {
@@ -396,11 +397,29 @@ Page {
         id: elapsedText
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        text: music.length > 0 ? island.timer.format(page.fraction * music.length * 1000, false) : I18n.t("Canlı")
+        text: music.length > 0
+          ? island.timer.format(page.fraction * music.length * 1000, false)
+          : (music.position > 0 ? island.timer.format(music.position * 1000, false) : I18n.t("Canlı"))
         textFormat: Text.PlainText
         font.family: Theme.raceFont
         font.pixelSize: 24
         color: Theme.fg
+      }
+      Row {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        spacing: 6
+        visible: music.canSeekRelative
+        IslandButton {
+          size: 26
+          text: "-10s"
+          onClicked: music.seekBy(-10)
+        }
+        IslandButton {
+          size: 26
+          text: "+10s"
+          onClicked: music.seekBy(10)
+        }
       }
       Text {
         anchors.left: elapsedText.right

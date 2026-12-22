@@ -98,9 +98,10 @@ Item {
   readonly property string art: ArtCache.lookup(artUrl, ArtCache.revision)
   onArtUrlChanged: ArtCache.request(artUrl)
   readonly property string identity: player ? (player.identity || "") : ""
-  readonly property real length: player && player.lengthSupported ? player.length : 0
-  readonly property real position: player && player.positionSupported ? player.position : 0
-  readonly property bool canSeek: player ? (player.canSeek && player.positionSupported && length > 0) : false
+  readonly property real length: player && player.length > 0 ? player.length : 0
+  readonly property real position: player && (player.positionSupported || player.position > 0) ? player.position : 0
+  readonly property bool canSeek: player ? (player.canSeek && (player.positionSupported || player.position >= 0) && length > 0) : false
+  readonly property bool canSeekRelative: player ? (player.canSeek && length <= 0) : false
   readonly property bool canNext: player ? player.canGoNext : false
   readonly property bool canPrevious: player ? player.canGoPrevious : false
   readonly property string trackKey: title + "\u0001" + artist
@@ -185,6 +186,11 @@ Item {
     else if (player.canGoPrevious) player.previous()
   }
   function seek(seconds) { if (canSeek) player.position = Math.max(0, Math.min(length, seconds)) }
+  function seekBy(delta) {
+    if (!player || !player.canSeek) return
+    if (length > 0) seek(position + delta)
+    else player.position = Math.max(0, position + delta)
+  }
   function raise() { if (player && player.canRaise) player.raise() }
 
   // Position is not pushed by MPRIS; ask for it a few times a second.
