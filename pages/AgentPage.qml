@@ -17,7 +17,6 @@ Page {
   // No agent at work and none picked: an overview of every agent instead.
   readonly property bool overview: agentId === ""
   property bool showAvailableAgents: false
-  onShownChanged: if (!shown) showAvailableAgents = false
 
   readonly property var visibleOverviewAgents: {
     var all = island.usageAgents || []
@@ -71,7 +70,7 @@ Page {
   readonly property bool connectable: profile.integration !== "none"
   readonly property bool connected: agents.installed[agentId] === true
 
-  onShownChanged: if (!shown) agentBar.open = false
+  onShownChanged: if (!shown) { agentBar.open = false; showAvailableAgents = false }
 
   // ---- live preview (Claude Code, Codex and Antigravity)
   // Follows the focused session; with several, click a row to watch it.
