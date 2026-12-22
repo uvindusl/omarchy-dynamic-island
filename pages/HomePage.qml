@@ -117,9 +117,6 @@ Page {
     easing.type: Easing.OutCubic
     onStopped: page.shownBattery = Qt.binding(() => island.batteryPercent)
   }
-  property bool stayAwakeOn: false
-  property bool nightlightOn: false
-  property bool dndOn: false
   property string triggerToastText: ""
   property string triggerToastIcon: "bell"
   property color triggerToastColor: Theme.fg
@@ -131,24 +128,6 @@ Page {
     triggerToastTimer.restart()
   }
 
-  Process {
-    id: triggerStatusProc
-    command: ["sh", "-c", "printf '%s|%s\n' \"$(test -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" && echo 1 || echo 0)\" \"$(omarchy-toggle-nightlight --status 2>/dev/null | grep -q '\"enabled\":true' && echo 1 || echo 0)\""]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var parts = text.trim().split("|")
-        if (parts.length >= 2) {
-          page.stayAwakeOn = parts[0] === "1"
-          page.nightlightOn = parts[1] === "1"
-        }
-      }
-    }
-  }
-
-  function refreshTriggers() {
-    if (!triggerStatusProc.running) triggerStatusProc.running = true
-  }
-
   function intro() {
     for (var i = 0; i < clockRow.children.length; i++) {
       var c = clockRow.children[i]
@@ -156,7 +135,6 @@ Page {
     }
     if (!Theme.reduceMotion && island.hasBattery) batterySweep.restart()
     dateIn.restart()
-    refreshTriggers()
   }
   Connections {
     target: page
@@ -559,24 +537,24 @@ Page {
       TriggerPill {
         iconName: "coffee"
         label: "Awake"
-        active: page.stayAwakeOn
+        active: island.stayAwakeOn
         activeColor: Theme.orange
         onTriggered: {
-          page.stayAwakeOn = !page.stayAwakeOn
+          island.stayAwakeOn = !island.stayAwakeOn
           Quickshell.execDetached(["omarchy-toggle-idle"])
-          page.showTriggerToast("coffee", page.stayAwakeOn ? "Stay Awake enabled" : "Stay Awake disabled", page.stayAwakeOn ? Theme.orange : Theme.fg)
+          page.showTriggerToast("coffee", island.stayAwakeOn ? "Stay Awake enabled" : "Stay Awake disabled", island.stayAwakeOn ? Theme.orange : Theme.fg)
         }
       }
 
       TriggerPill {
         iconName: "moon"
         label: "Night"
-        active: page.nightlightOn
+        active: island.nightlightOn
         activeColor: Theme.orange
         onTriggered: {
-          page.nightlightOn = !page.nightlightOn
+          island.nightlightOn = !island.nightlightOn
           Quickshell.execDetached(["omarchy-toggle-nightlight"])
-          page.showTriggerToast("moon", page.nightlightOn ? "Night Light enabled" : "Night Light disabled", page.nightlightOn ? Theme.orange : Theme.fg)
+          page.showTriggerToast("moon", island.nightlightOn ? "Night Light enabled" : "Night Light disabled", island.nightlightOn ? Theme.orange : Theme.fg)
         }
       }
 

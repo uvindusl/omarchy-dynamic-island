@@ -963,6 +963,45 @@ Item {
   // ---- peek & notifications
   readonly property bool dndOn: cfg("dnd") === true
   function setDnd(on) { setConfig("dnd", !!on) }
+
+  property bool stayAwakeOn: false
+  property bool nightlightOn: false
+  property bool _triggersInitialized: false
+
+  Process {
+    id: triggerWatchProc
+    command: ["sh", "-c", "printf '%s|%s\n' \"$(test -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" && echo 1 || echo 0)\" \"$(omarchy-toggle-nightlight --status 2>/dev/null | grep -q '\"enabled\":true' && echo 1 || echo 0)\""]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = text.trim().split("|")
+        if (parts.length < 2) return
+        var awake = parts[0] === "1"
+        var night = parts[1] === "1"
+        if (island._triggersInitialized) {
+          if (awake !== island.stayAwakeOn) {
+            island.stayAwakeOn = awake
+            island.peek("coffee", awake ? "Stay Awake enabled" : "Stay Awake disabled", "", awake ? Theme.orange : Theme.fg, 2200)
+          }
+          if (night !== island.nightlightOn) {
+            island.nightlightOn = night
+            island.peek("moon", night ? "Night Light enabled" : "Night Light disabled", "", night ? Theme.orange : Theme.fg, 2200)
+          }
+        } else {
+          island.stayAwakeOn = awake
+          island.nightlightOn = night
+          island._triggersInitialized = true
+        }
+      }
+    }
+  }
+
+  Timer {
+    interval: 1500
+    repeat: true
+    running: true
+    triggeredOnStart: true
+    onTriggered: if (!triggerWatchProc.running) triggerWatchProc.running = true
+  }
   property var notifHistory: []
   property var _notifRefs: ({})
   property int unreadNotifs: 0
