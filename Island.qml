@@ -1719,6 +1719,7 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
     target: "notifications"
     function toggleDnd(): string {
       island.setDnd(!island.dndOn)
+      island.peek("bell", island.dndOn ? "Do Not Disturb enabled" : "Do Not Disturb disabled", "", island.dndOn ? Theme.focusRing : Theme.fg, 2200)
       return island.dndOn ? "true" : "false"
     }
     function getDnd(): string {
@@ -1726,6 +1727,7 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
     }
     function setDnd(value: string): string {
       island.setDnd(value === "true" || value === "1")
+      island.peek("bell", island.dndOn ? "Do Not Disturb enabled" : "Do Not Disturb disabled", "", island.dndOn ? Theme.focusRing : Theme.fg, 2200)
       return island.dndOn ? "true" : "false"
     }
   }

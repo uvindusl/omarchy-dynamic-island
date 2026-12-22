@@ -120,6 +120,16 @@ Page {
   property bool stayAwakeOn: false
   property bool nightlightOn: false
   property bool dndOn: false
+  property string triggerToastText: ""
+  property string triggerToastIcon: "bell"
+  property color triggerToastColor: Theme.fg
+  Timer { id: triggerToastTimer; interval: 2000; onTriggered: page.triggerToastText = "" }
+  function showTriggerToast(icon, text, color) {
+    triggerToastIcon = icon
+    triggerToastText = text
+    triggerToastColor = color || Theme.fg
+    triggerToastTimer.restart()
+  }
 
   Process {
     id: triggerStatusProc
@@ -554,6 +564,7 @@ Page {
         onTriggered: {
           page.stayAwakeOn = !page.stayAwakeOn
           Quickshell.execDetached(["omarchy-toggle-idle"])
+          page.showTriggerToast("coffee", page.stayAwakeOn ? "Stay Awake enabled" : "Stay Awake disabled", page.stayAwakeOn ? Theme.orange : Theme.fg)
         }
       }
 
@@ -565,6 +576,7 @@ Page {
         onTriggered: {
           page.nightlightOn = !page.nightlightOn
           Quickshell.execDetached(["omarchy-toggle-nightlight"])
+          page.showTriggerToast("moon", page.nightlightOn ? "Night Light enabled" : "Night Light disabled", page.nightlightOn ? Theme.orange : Theme.fg)
         }
       }
 
@@ -573,7 +585,10 @@ Page {
         label: "DND"
         active: island.dndOn
         activeColor: Theme.focusRing
-        onTriggered: island.setDnd(!island.dndOn)
+        onTriggered: {
+          island.setDnd(!island.dndOn)
+          page.showTriggerToast("bell", island.dndOn ? "Do Not Disturb enabled" : "Do Not Disturb disabled", island.dndOn ? Theme.focusRing : Theme.fg)
+        }
       }
 
       TriggerPill {
@@ -598,6 +613,35 @@ Page {
         onTriggered: {
           island.collapse()
           Quickshell.execDetached(["omarchy-capture-screenshot"])
+        }
+      }
+    }
+
+    // ---- small trigger feedback toast
+    Rectangle {
+      id: triggerToast
+      visible: page.triggerToastText !== ""
+      width: parent.width
+      height: 28
+      radius: 8
+      color: Qt.rgba(page.triggerToastColor.r, page.triggerToastColor.g, page.triggerToastColor.b, 0.14)
+      border.width: 1
+      border.color: Qt.rgba(page.triggerToastColor.r, page.triggerToastColor.g, page.triggerToastColor.b, 0.35)
+      Row {
+        anchors.centerIn: parent
+        spacing: 6
+        Icon {
+          anchors.verticalCenter: parent.verticalCenter
+          name: page.triggerToastIcon
+          size: 13
+          color: page.triggerToastColor
+        }
+        Label {
+          anchors.verticalCenter: parent.verticalCenter
+          text: page.triggerToastText
+          font.pixelSize: 11
+          strong: true
+          color: page.triggerToastColor
         }
       }
     }
