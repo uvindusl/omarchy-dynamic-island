@@ -66,6 +66,7 @@ Item {
       case "timer": return (i.timer.mode === "stopwatch" ? I18n.t("Kronometre ") + i.timer.display : I18n.t("Zamanlayıcı %1").arg(i.timer.display)) + (i.timer.paused ? I18n.t(" (duraklatıldı)") : "")
       case "recording": return I18n.t("Ekran kaydı ") + i.duration(i.nowMs - i.recording.startedAt) + I18n.t(" · durdurmak için tıkla")
       case "shelf": return I18n.t("Raf") + " · " + I18n.count(i.shelf.count, "item")
+      case "notif": return i.unreadNotifs + " unread notification" + (i.unreadNotifs === 1 ? "" : "s")
       case "agent": {
         var s = i.agents.focusSession
         return i.profile(s ? s.agent : "").name + (s && s.project ? " · " + s.project : "") + (i.agents.pending.length ? I18n.t(" · izin bekliyor") : "")
@@ -107,9 +108,11 @@ Item {
     radius: width / 2
     // With Liquid Glass the island's glass surface draws this body (so it
     // can merge with the island); the bubble only holds its content.
-    color: island.glassOn ? "transparent" : Theme.bg
-    border.width: island.glassOn ? 0 : 1
-    border.color: Theme.edge
+    color: island.glassOn
+      ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.32, Math.min(0.95, Number(island.cfg("glassOpacity")) || 0.36)))
+      : Theme.bg
+    border.width: 1
+    border.color: Theme.ink(0.14)
     scale: (mouse.pressed ? 0.88 : bubble.hovered ? 1.08 : 1) * bubble.pop
     Behavior on scale {
       enabled: !Theme.reduceMotion
@@ -182,6 +185,36 @@ Item {
       anchors.top: parent.top
       width: 9; height: 9; radius: 5
       color: island.agentColor
+    }
+    Item {
+      visible: bubble.kind === "notif"
+      anchors.fill: parent
+      Icon {
+        anchors.centerIn: parent
+        name: "bell"
+        size: Math.round(bubble.width * 0.46)
+        color: Theme.fg
+      }
+      Rectangle {
+        visible: island.unreadNotifs > 0
+        anchors.right: parent.right
+        anchors.top: parent.top
+        width: Math.max(15, notifBadge.implicitWidth + 6)
+        height: 15
+        radius: 8
+        color: Theme.focusRing
+        Text {
+          id: notifBadge
+          anchors.centerIn: parent
+          text: island.unreadNotifs > 9 ? "9+" : String(island.unreadNotifs)
+          textFormat: Text.PlainText
+          color: Theme.onTint
+          font.family: Theme.font
+          font.pixelSize: 9
+          font.weight: Font.Bold
+          renderType: Text.NativeRendering
+        }
+      }
     }
     Rectangle {
       visible: bubble.kind === "recording"
