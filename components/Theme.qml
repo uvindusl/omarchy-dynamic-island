@@ -18,8 +18,8 @@ QtObject {
   // Liquid Glass theme on: surfaces get GlassSheen, popups turn translucent.
   property bool glass: false
 
-  // Content ink: white on dark, near-black on light. ink(a) is it at alpha a.
-  readonly property color inkColor: light ? "#1d1d1f" : "#ffffff"
+  // Content ink: bound to Omarchy's foreground color by Island.qml, with dark/light fallback.
+  property color inkColor: light ? "#1d1d1f" : "#ffffff"
   function ink(a) { return Qt.rgba(inkColor.r, inkColor.g, inkColor.b, a) }
   readonly property color fg: inkColor
   readonly property color secondary: ink(light ? 0.68 : 0.62)
@@ -33,13 +33,13 @@ QtObject {
   // The island's own edge, and borders of popups and cards.
   readonly property color edge: ink(light ? 0.12 : 0.07)
   // Popup menus (language, theme, player list).
-  readonly property color popup: glass ? (light ? Qt.rgba(0.98, 0.98, 0.99, 0.94) : Qt.rgba(0.11, 0.11, 0.12, 0.88))
-                                       : (light ? "#ffffff" : "#1c1c1e")
+  readonly property color popup: glass ? Qt.rgba(bg.r, bg.g, bg.b, light ? 0.94 : 0.88)
+                                       : Qt.rgba(bg.r, bg.g, bg.b, 1)
   // Small chips over content (e.g. the remove button on a shelf tile).
-  readonly property color chip: light ? "#e5e5ea" : "#3a3a3c"
+  readonly property color chip: light ? Qt.lighter(bg, 1.15) : Qt.lighter(bg, 1.6)
   // Text on a solid colored (prominent) button.
   readonly property color onTint: light ? "#ffffff" : "#000000"
-  readonly property color focusRing: light ? "#007AFF" : "#0A84FF"
+  property color focusRing: light ? "#007AFF" : "#0A84FF"
 
   // iOS system colors, per appearance.
   readonly property color orange: light ? "#FF9500" : "#FF9F0A"
@@ -79,8 +79,6 @@ QtObject {
   //   raceFont   Racing Sans One, a slanted racing face: the battery level
   // Everything else uses the system font (`font`). Until a file has loaded
   // (or if it is missing) the system font stands in.
-  readonly property FontLoader clockLoader: FontLoader { source: Qt.resolvedUrl("../assets/fonts/SmoochSans-Variable.ttf") }
-  readonly property FontLoader raceLoader: FontLoader { source: Qt.resolvedUrl("../assets/fonts/RacingSansOne-Regular.ttf") }
-  readonly property string clockFont: clockLoader.status === FontLoader.Ready ? clockLoader.name : font
-  readonly property string raceFont: raceLoader.status === FontLoader.Ready ? raceLoader.name : font
+  readonly property string clockFont: font
+  readonly property string raceFont: font
 }

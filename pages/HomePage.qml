@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "../components"
 
 // Home: a big clock whose digits roll as the minutes turn, the battery in a
@@ -40,7 +41,7 @@ Page {
     text: "0"
   }
   FontMetrics { id: clockFontMetrics; font: digitMetrics.font }
-  readonly property int clockSize: 170
+  readonly property int clockSize: 72
   // The digits' ink box: top of a figure to the baseline.
   readonly property real digitTop: clockFontMetrics.ascent + digitMetrics.tightBoundingRect.y
   readonly property real digitH: digitMetrics.tightBoundingRect.height
@@ -116,6 +117,28 @@ Page {
     easing.type: Easing.OutCubic
     onStopped: page.shownBattery = Qt.binding(() => island.batteryPercent)
   }
+  property bool stayAwakeOn: false
+  property bool nightlightOn: false
+  property bool dndOn: false
+
+  Process {
+    id: triggerStatusProc
+    command: ["sh", "-c", "printf '%s|%s\n' \"$(test -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" && echo 1 || echo 0)\" \"$(omarchy-toggle-nightlight --status 2>/dev/null | grep -q '\"enabled\":true' && echo 1 || echo 0)\""]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = text.trim().split("|")
+        if (parts.length >= 2) {
+          page.stayAwakeOn = parts[0] === "1"
+          page.nightlightOn = parts[1] === "1"
+        }
+      }
+    }
+  }
+
+  function refreshTriggers() {
+    if (!triggerStatusProc.running) triggerStatusProc.running = true
+  }
+
   function intro() {
     for (var i = 0; i < clockRow.children.length; i++) {
       var c = clockRow.children[i]
@@ -123,6 +146,7 @@ Page {
     }
     if (!Theme.reduceMotion && island.hasBattery) batterySweep.restart()
     dateIn.restart()
+    refreshTriggers()
   }
   Connections {
     target: page
@@ -361,6 +385,7 @@ Page {
 
             Item {
               id: langButton
+              visible: false
               width: waving.width; height: waving.height
               anchors.horizontalCenter: parent.horizontalCenter
               scale: langMouse.pressed ? 0.92 : langMouse.containsMouse ? 1.08 : 1
@@ -389,6 +414,7 @@ Page {
 
             Item {
               id: themeButton
+              visible: false
               width: 28; height: 28
               anchors.horizontalCenter: parent.horizontalCenter
               Rectangle {
@@ -430,6 +456,7 @@ Page {
       // Edit: on the date line, under the palette.
       Rectangle {
         id: editButton
+        visible: false
         anchors.right: parent.right
         y: leftCol.y + dateLine.y + Math.round((dateLine.height - height) / 2)
         width: editLabel.implicitWidth + 30
@@ -462,6 +489,116 @@ Page {
         Accessible.role: Accessible.Button
         Accessible.name: I18n.t("Kısayolları düzenle")
         Accessible.onPressAction: page.pickerOpen = true
+      }
+    }
+
+    // ---- Omarchy triggers: Stay Awake (idle), Night Light, DND, Screen Record, Screenshot
+    Row {
+      id: triggerRow
+      width: parent.width
+      spacing: 6
+
+      component TriggerPill: Rectangle {
+        id: pill
+        property string iconName: ""
+        property string label: ""
+        property bool active: false
+        property color activeColor: Theme.focusRing
+        signal triggered()
+
+        height: 30
+        width: (triggerRow.width - triggerRow.spacing * 4) / 5
+        radius: 8
+        color: pillMouse.pressed ? Theme.fillPressed
+          : pill.active ? Qt.rgba(pill.activeColor.r, pill.activeColor.g, pill.activeColor.b, 0.22)
+          : pillMouse.containsMouse ? Theme.fill
+          : Qt.rgba(Theme.inkColor.r, Theme.inkColor.g, Theme.inkColor.b, 0.05)
+        border.width: 1
+        border.color: pill.active
+          ? Qt.rgba(pill.activeColor.r, pill.activeColor.g, pill.activeColor.b, 0.55)
+          : Theme.ink(pillMouse.containsMouse ? 0.24 : 0.12)
+        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+
+        Row {
+          anchors.centerIn: parent
+          spacing: 5
+          Icon {
+            anchors.verticalCenter: parent.verticalCenter
+            name: pill.iconName
+            size: 13
+            color: pill.active ? pill.activeColor : Theme.fg
+          }
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: pill.label
+            font.pixelSize: 11
+            color: pill.active ? pill.activeColor : Theme.fg
+            strong: pill.active
+          }
+        }
+        MouseArea {
+          id: pillMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: pill.triggered()
+        }
+      }
+
+      TriggerPill {
+        iconName: "coffee"
+        label: "Awake"
+        active: page.stayAwakeOn
+        activeColor: Theme.orange
+        onTriggered: {
+          page.stayAwakeOn = !page.stayAwakeOn
+          Quickshell.execDetached(["omarchy-toggle-idle"])
+        }
+      }
+
+      TriggerPill {
+        iconName: "moon"
+        label: "Night"
+        active: page.nightlightOn
+        activeColor: Theme.orange
+        onTriggered: {
+          page.nightlightOn = !page.nightlightOn
+          Quickshell.execDetached(["omarchy-toggle-nightlight"])
+        }
+      }
+
+      TriggerPill {
+        iconName: "bell"
+        label: "DND"
+        active: island.dndOn
+        activeColor: Theme.focusRing
+        onTriggered: island.dndOn = !island.dndOn
+      }
+
+      TriggerPill {
+        iconName: "video"
+        label: island.recording.active ? "Stop" : "Record"
+        active: island.recording.active
+        activeColor: Theme.red
+        onTriggered: {
+          if (island.recording.active) {
+            island.recording.stop()
+          } else {
+            island.collapse()
+            Quickshell.execDetached(["omarchy-capture-screenrecording"])
+          }
+        }
+      }
+
+      TriggerPill {
+        iconName: "camera"
+        label: "Shot"
+        active: false
+        onTriggered: {
+          island.collapse()
+          Quickshell.execDetached(["omarchy-capture-screenshot"])
+        }
       }
     }
 
@@ -571,8 +708,9 @@ GlassSheen {}
     // drag turns it, Edit opens the picker.
     ShortcutDeck {
       id: deck
+      visible: false
       width: parent.width
-      height: implicitHeight
+      height: 0
       island: page.island
       shown: page.shown
     }

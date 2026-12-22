@@ -6,6 +6,8 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Widgets
 import Quickshell.Services.UPower
+import Quickshell.Services.Notifications
+import qs.Commons as Commons
 import "components"
 import "services"
 import "pages"
@@ -91,9 +93,9 @@ Item {
     compactHeight: "auto",
     topOffset: "auto",
     expandedWidth: 500,
-    appearance: "dark",     // dark | light
-    color: "#000000",       // island color, dark appearance
-    lightColor: "#ffffff",  // island color, light appearance
+    appearance: "auto",     // auto (Omarchy theme) | dark | light
+    color: "auto",          // "auto" follows Omarchy theme background, or #rrggbb
+    lightColor: "auto",     // "auto" follows Omarchy theme background, or #rrggbb
     glassOpacityLight: 0.26, // how milky the light glass is (0..1; low = clear)
     screen: "",
     peekOnTrackChange: true,
@@ -103,7 +105,7 @@ Item {
     miniIslands: true,      // a small island on every other screen (time, music, timer, notifications)
     hidden: false,          // put away by the eye button / hide IPC; a faint handle brings it back
     glass: true,            // Liquid Glass: translucent, blurred, light on the edges, liquid merges
-    glassOpacity: 0.56,     // how dark the glass is (0..1)
+    glassOpacity: 0.36,     // how dark the glass is (0..1)
     ambient: true,          // artwork-colored glow around the island while music plays
     ambientAudio: true,     // …breathing with the sound (needs cava)
     shortcuts: [],
@@ -148,9 +150,24 @@ Item {
     userConfig = next
     configFile.setText(JSON.stringify(next, null, 2) + "\n")
   }
-  readonly property bool lightMode: cfg("appearance") === "light"
+  readonly property bool omarchyLight: Commons.Color.bar.background.hslLightness >= 0.5
+  readonly property bool lightMode: cfg("appearance") === "auto" ? omarchyLight : (cfg("appearance") === "light")
   Binding { target: Theme; property: "light"; value: island.lightMode }
-  Binding { target: Theme; property: "bg"; value: island.lightMode ? island.cfg("lightColor") : island.cfg("color") }
+  Binding {
+    target: Theme
+    property: "bg"
+    value: {
+      var c = island.lightMode ? island.cfg("lightColor") : island.cfg("color")
+      if (!c || c === "auto") return Commons.Color.bar.background
+      return c
+    }
+  }
+  Binding {
+    target: Theme
+    property: "inkColor"
+    value: cfg("appearance") === "auto" ? Commons.Color.bar.text : (island.lightMode ? "#1d1d1f" : "#ffffff")
+  }
+  Binding { target: Theme; property: "focusRing"; value: Commons.Color.accent }
   Binding { target: Theme; property: "glass"; value: island.glassOn }
 
   // Text follows the Omarchy system font (omarchy font set …).
@@ -828,7 +845,7 @@ Item {
   readonly property var pages: {
     var list = ["home"]
     if (music.available) list.push("music")
-    list.push("agent", "timer", "shelf")
+    list.push("agent", "timer", "shelf", "notif")
     return list
   }
 
@@ -941,7 +958,76 @@ Item {
     setPage(pages[(i + delta + pages.length) % pages.length])
   }
 
-  // ---- peek
+  // ---- peek & notifications
+  property bool dndOn: false
+  property var notifHistory: []
+  property int unreadNotifs: 0
+  property int _notifSeq: 0
+
+  function resolveNotifIcon(notification) {
+    var candidates = [notification.image, notification.appIcon, notification.appName]
+    for (var i = 0; i < candidates.length; i++) {
+      var raw = String(candidates[i] || "").trim()
+      if (!raw) continue
+      if (raw.indexOf("image://icon/") === 0) raw = raw.slice("image://icon/".length)
+      if (raw.indexOf("/") === 0 || raw.indexOf("file://") === 0) return "app:" + raw
+      var themed = Quickshell.iconPath(raw, true)
+      if (themed) return "app:" + themed
+      var lower = Quickshell.iconPath(raw.toLowerCase(), true)
+      if (lower) return "app:" + lower
+    }
+    return "bell"
+  }
+
+  function clearNotifications() {
+    notifHistory = []
+    unreadNotifs = 0
+  }
+
+  function removeNotification(id) {
+    notifHistory = notifHistory.filter(function(item) { return item.id !== id })
+  }
+
+  NotificationServer {
+    id: notificationServer
+    keepOnReload: false
+    imageSupported: true
+    actionsSupported: false
+    bodyMarkupSupported: false
+    bodyHyperlinksSupported: false
+    persistenceSupported: false
+
+    onNotification: function(notification) {
+      if (!notification) return
+      var title = String(notification.summary || notification.appName || "Notification")
+      var body = String(notification.body || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+      var critical = notification.urgency === NotificationUrgency.Critical
+      var icon = island.resolveNotifIcon(notification)
+      var iconUrl = icon.indexOf("app:") === 0 ? icon.substring(4) : ""
+      var now = new Date()
+      var hh = ("0" + now.getHours()).slice(-2)
+      var mm = ("0" + now.getMinutes()).slice(-2)
+      island._notifSeq++
+      var entry = {
+        id: island._notifSeq,
+        appName: String(notification.appName || ""),
+        summary: title,
+        body: body,
+        iconUrl: iconUrl,
+        timeStr: hh + ":" + mm,
+        critical: critical
+      }
+      var next = [entry].concat(island.notifHistory)
+      if (next.length > 40) next = next.slice(0, 40)
+      island.notifHistory = next
+      if (!(island.mode === "expanded" && island.page === "notif")) island.unreadNotifs++
+
+      if (island.dndOn && !critical) return
+      var tint = critical ? Theme.red : Theme.fg
+      var ms = critical ? 5000 : 3800
+      island.peek(icon, title, body, tint, ms, "notif")
+    }
+  }
   property var peekData: ({ icon: "", title: "", subtitle: "", tint: "#ffffff", target: "" })
   function peek(icon, title, subtitle, tint, ms, target) {
     if (mode === "expanded" || !introDone || userHidden) return
@@ -1435,8 +1521,8 @@ esac`]
     : mode === "expanded" ? expandedChromeH + pageH + 16
     : mode === "peek" ? 64
     : compactH + hoverGrowH
-  readonly property real targetR: !introDone ? compactH / 2
-    : mode === "expanded" ? 34 : mode === "peek" ? 32 : (compactH + hoverGrowH) / 2
+  readonly property real omarchyRadius: Commons.Style.cornerRadius > 0 ? Commons.Style.cornerRadius : 10
+  readonly property real targetR: Math.min(omarchyRadius, targetH / 2)
 
   TextMetrics {
     id: clockMetrics
@@ -1930,7 +2016,7 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
         // reach on both sides; coordinates are the stage's own.
         LiquidGlass {
           id: liquid
-          visible: island.glassOn
+          visible: false
           readonly property real s: Math.max(0.01, stage.scale)
           x: -padX
           y: -12
@@ -2019,9 +2105,11 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
           width: island.targetW
           height: island.targetH
           radius: island.targetR
-          color: island.halvesOn || island.glassOn ? "transparent" : Theme.bg
-          border.width: island.halvesOn || island.glassOn ? 0 : 1
-          border.color: island.mode === "compact" ? Theme.edge : Theme.ink(Theme.light ? 0.14 : 0.10)
+          color: island.halvesOn ? "transparent"
+            : island.glassOn ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.32, Math.min(0.95, Number(island.cfg("glassOpacity")) || 0.36)))
+            : Theme.bg
+          border.width: island.halvesOn ? 0 : 1
+          border.color: Theme.ink(0.14)
           antialiasing: true
 
           Behavior on width {
@@ -2283,6 +2371,7 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
                 case "permission": return permissionPage.implicitHeight
                 case "timer": return timerPage.implicitHeight
                 case "shelf": return shelfPage.implicitHeight
+                case "notif": return notifPage.implicitHeight
                 default: return homePage.implicitHeight
               }
             }
@@ -2293,6 +2382,7 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
             PermissionPage { slide: island.pageSlide; id: permissionPage; island: island; width: parent.width; shown: pageStack.open && island.page === "permission" }
             TimerPage { slide: island.pageSlide; id: timerPage; island: island; width: parent.width; shown: pageStack.open && island.page === "timer" }
             ShelfPage { slide: island.pageSlide; id: shelfPage; island: island; width: parent.width; shown: pageStack.open && island.page === "shelf" }
+            NotificationsPage { slide: island.pageSlide; id: notifPage; island: island; width: parent.width; shown: pageStack.open && island.page === "notif" }
           }
         }
 

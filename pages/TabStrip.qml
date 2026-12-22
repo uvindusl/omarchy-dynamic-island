@@ -17,11 +17,12 @@ Page {
     // several → only their marks (two, then "…"); none → "AI".
     agent:  { icon: "sparkles", name: island.runningAgents.length === 1 ? island.profile(island.runningAgents[0]).name : "AI" },
     timer:  { icon: "timer",  name: I18n.t("Sayaç") },   // short; the full name is in `names`
-    shelf:  { icon: "shelf",  name: I18n.t("Raf") }
+    shelf:  { icon: "shelf",  name: I18n.t("Raf") },
+    notif:  { icon: "bell",   name: "Notifs" }
   })
   readonly property var names: ({ home: I18n.t("Ana sayfa"), music: I18n.t("Müzik"),
     agent: "AI" + (island.runningAgents.length ? ": " + island.runningAgents.map(id => island.profile(id).product).join(", ") : ""),
-    timer: I18n.t("Zamanlayıcı"), shelf: I18n.t("Raf") })
+    timer: I18n.t("Zamanlayıcı"), shelf: I18n.t("Raf"), notif: "Notifications" })
 
   // The end cap: its own pill holding hide, restart and close.
   readonly property int closeSize: 34
@@ -312,7 +313,7 @@ Page {
 
       // Badges: pending permissions, shelf count.
       Rectangle {
-        readonly property int n: tab.key === "agent" ? island.agents.pending.length : tab.key === "shelf" ? island.shelf.count : 0
+        readonly property int n: tab.key === "agent" ? island.agents.pending.length : tab.key === "shelf" ? island.shelf.count : tab.key === "notif" ? island.unreadNotifs : 0
         opacity: n > 0 && !tab.current ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.ms(140) } }
