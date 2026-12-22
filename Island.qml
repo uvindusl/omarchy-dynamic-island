@@ -809,12 +809,32 @@ Item {
   // activity that ends just leaves its slot (the others close up), a new one
   // takes the next free slot. Once nothing is live the arrangement resets.
   property var arrangement: []
-  // Side-bubble activities: when no agent/recording is in the center, keep
-  // the clock ("idle") in the center unless you double-click a bubble into it.
+  // Side-bubble activities: timer and music stay in the center pill for 30s
+  // when they start, then move to a side bubble so the clock returns.
+  property bool timerHoldCenter: false
+  property bool musicHoldCenter: false
+  Timer { id: timerCenterHold; interval: 30000; onTriggered: island.timerHoldCenter = false }
+  Timer { id: musicCenterHold; interval: 30000; onTriggered: island.musicHoldCenter = false }
+  Connections {
+    target: timerSvc
+    function onActiveChanged() {
+      if (timerSvc.active) { island.timerHoldCenter = true; timerCenterHold.restart() }
+      else { island.timerHoldCenter = false; timerCenterHold.stop() }
+    }
+  }
+  Connections {
+    target: musicSvc
+    function onPlayingChanged() {
+      if (musicSvc.playing) { island.musicHoldCenter = true; musicCenterHold.restart() }
+      else { island.musicHoldCenter = false; musicCenterHold.stop() }
+    }
+  }
+
   readonly property var slots: {
     var out = arrangement.filter(k => live.indexOf(k) !== -1)
     for (var i = 0; i < live.length; i++) if (out.indexOf(live[i]) === -1) out.push(live[i])
-    if (out.length > 0 && ["shelf", "notif", "timer", "music"].indexOf(out[0]) !== -1 && arrangement[0] !== out[0]) out.unshift("idle")
+    var hold = out.length > 0 && ((out[0] === "timer" && timerHoldCenter) || (out[0] === "music" && musicHoldCenter))
+    if (out.length > 0 && ["shelf", "notif", "timer", "music"].indexOf(out[0]) !== -1 && arrangement[0] !== out[0] && !hold) out.unshift("idle")
     return out
   }
   onLiveChanged: if (live.length === 0 && arrangement.length) arrangement = []
