@@ -809,12 +809,12 @@ Item {
   // activity that ends just leaves its slot (the others close up), a new one
   // takes the next free slot. Once nothing is live the arrangement resets.
   property var arrangement: []
-  // Side-bubble activities: timer and music stay in the center pill for 30s
+  // Side-bubble activities: timer and music stay in the center pill for 10s
   // when they start, then move to a side bubble so the clock returns.
   property bool timerHoldCenter: false
   property bool musicHoldCenter: false
-  Timer { id: timerCenterHold; interval: 30000; onTriggered: island.timerHoldCenter = false }
-  Timer { id: musicCenterHold; interval: 30000; onTriggered: island.musicHoldCenter = false }
+  Timer { id: timerCenterHold; interval: 10000; onTriggered: island.timerHoldCenter = false }
+  Timer { id: musicCenterHold; interval: 10000; onTriggered: island.musicHoldCenter = false }
   Connections {
     target: timerSvc
     function onActiveChanged() {
