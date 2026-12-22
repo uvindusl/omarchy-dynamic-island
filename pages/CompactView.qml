@@ -30,14 +30,39 @@ Page {
   Page {
     anchors.fill: parent
     shown: view.kind === "idle"
-    Label {
+    Row {
       anchors.centerIn: parent
-      visible: island.cfg("idleClock")
-      text: island.clockText
-      strong: true
-      tabular: true
-      horizontalAlignment: Text.AlignHCenter
-      Accessible.name: I18n.t("Saat ") + text
+      spacing: 8
+      Icon {
+        visible: island.stayAwakeOn
+        anchors.verticalCenter: parent.verticalCenter
+        name: "coffee"
+        size: 13
+        color: Theme.orange
+      }
+      Label {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: island.cfg("idleClock")
+        text: island.clockText
+        strong: true
+        tabular: true
+        horizontalAlignment: Text.AlignHCenter
+        Accessible.name: I18n.t("Saat ") + text
+      }
+      Icon {
+        visible: island.dndOn
+        anchors.verticalCenter: parent.verticalCenter
+        name: "bell"
+        size: 13
+        color: Theme.focusRing
+      }
+      Icon {
+        visible: island.nightlightOn
+        anchors.verticalCenter: parent.verticalCenter
+        name: "moon"
+        size: 13
+        color: Theme.orange
+      }
     }
   }
 

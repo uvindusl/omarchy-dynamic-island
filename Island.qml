@@ -1621,7 +1621,8 @@ esac`]
   readonly property int hoverGrowW: mode === "compact" && hovered && !halvesOn ? 12 : 0
   readonly property int hoverGrowH: mode === "compact" && hovered && !halvesOn ? 2 : 0
 
-  readonly property int idleW: cfg("idleClock") ? Math.max(130, Math.ceil(clockMetrics.advanceWidth) + 44) : 130
+  readonly property int _idleIndicatorPad: (stayAwakeOn ? 20 : 0) + (dndOn ? 20 : 0) + (nightlightOn ? 20 : 0)
+  readonly property int idleW: (cfg("idleClock") ? Math.max(130, Math.ceil(clockMetrics.advanceWidth) + 44) : 130) + _idleIndicatorPad
   readonly property int liveW: {
     if (splitIsland) return 352
     if (primary === "agent") return 300
