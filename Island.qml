@@ -809,12 +809,12 @@ Item {
   // activity that ends just leaves its slot (the others close up), a new one
   // takes the next free slot. Once nothing is live the arrangement resets.
   property var arrangement: []
-  // Shelf and notif are side bubbles: alone, they leave the center to the clock
-  // ("idle") unless you double-click them into the middle.
+  // Side-bubble activities: when no agent/recording is in the center, keep
+  // the clock ("idle") in the center unless you double-click a bubble into it.
   readonly property var slots: {
     var out = arrangement.filter(k => live.indexOf(k) !== -1)
     for (var i = 0; i < live.length; i++) if (out.indexOf(live[i]) === -1) out.push(live[i])
-    if (out.length === 1 && (out[0] === "shelf" || out[0] === "notif") && arrangement[0] !== out[0]) out.unshift("idle")
+    if (out.length > 0 && ["shelf", "notif", "timer", "music"].indexOf(out[0]) !== -1 && arrangement[0] !== out[0]) out.unshift("idle")
     return out
   }
   onLiveChanged: if (live.length === 0 && arrangement.length) arrangement = []
