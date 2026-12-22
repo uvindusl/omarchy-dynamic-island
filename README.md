@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> this is a fork of https://github.com/ofa14-prog/omarchy-dynamic-island. I customized for my preferences. All credits goes to original Creator
+
 # Dynamic Island for Omarchy
 
 [Türkçe](README.tr.md)
