@@ -98,9 +98,16 @@ Page {
   // ---------------------------------------------------------------- two agents
   // Two agents at work: one per half (island.splitIsland). Each half shows
   // its agent's most urgent session; clicking it opens that agent's page.
-  component AgentHalf: Item {
+  component AgentHalf: Rectangle {
     id: half
     property string agentId: ""
+    radius: island.omarchyRadius
+    color: island.glassOn
+      ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.32, Math.min(0.95, Number(island.cfg("glassOpacity")) || 0.36)))
+      : Theme.bg
+    border.width: 1
+    border.color: Theme.ink(0.14)
+    antialiasing: true
     readonly property var sessions: island.agents.sessionList.filter(x => x.agent === agentId)
     readonly property var session: {
       void island.agents.revision
@@ -248,6 +255,15 @@ Page {
           NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
           NumberAnimation { to: 1; duration: 600; easing.type: Easing.InOutSine }
         }
+      }
+      Icon {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: view.session !== null
+        source: view.session ? island.logoFor(view.session.agent) : ""
+        name: source ? "" : "sparkles"
+        size: 14
+        color: view.agentProfile.color
+        opacity: 0.9
       }
       ShimmerText {
         anchors.verticalCenter: parent.verticalCenter
